@@ -14,7 +14,8 @@ An autonomous, AI-powered *talk-to-your-data* agent designed to help users retri
 ## Conventions
 - Use paths relative to the project root, never absolute paths.
 - Set `random_state=42` wherever randomness is involved.
- 
+- PandasAI version requirement: Always use PandasAI version 3.x (not older versions) when creating, modifying, or reviewing PandasAI-related code. Never assume that syntax or examples from previous PandasAI versions are compatible with v3.
+
 ## Ask first
 - Before installing a new dependency.
 - Before deleting or overwriting any data file.

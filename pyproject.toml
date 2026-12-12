@@ -1,0 +1,34 @@
+[tool.poetry]
+name = "capstone-project-slackbot"
+version = "0.1.0"
+description = "AI-powered Talk-to-your-data Slackbot"
+authors = ["Alejandro Rincon"]
+readme = "README.md"
+package-mode = false
+
+[tool.poetry.dependencies]
+python = ">=3.10,<3.12"
+pandas = "^2.0.3"
+numpy = "^1.24.3"
+sqlalchemy = "^2.0.0"
+psycopg2-binary = "^2.9.0"
+pyyaml = "^6.0.0"
+jupyter = "^1.0.0"
+ipykernel = "^6.0.0"
+pandasai = "^3.0.0"
+pandasai-litellm = "^0.0.1"
+python-dotenv = "^1.0.0"
+pandasai-sql = "^0.1.7"
+
+slack-bolt = "^1.31.0"
+
+# slack-bolt = "*"
+# slack-sdk = "*"
+
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.6.5"
+black = "^24.8.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
