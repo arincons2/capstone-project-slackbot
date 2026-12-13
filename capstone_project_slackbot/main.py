@@ -3,14 +3,13 @@
 Run from the project root with:
     poetry run python -m capstone_project_slackbot.main
 
-Message format (explicit dataset prefix):
-    payments: What is the total payment amount by method?
-    sessions: How does user activity change over time?
+Message format (no prefix needed; the dataset is identified automatically):
+    What is the total payment amount by method?
+    What is the average session duration?
 """
 
 import logging
 import os
-import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -28,34 +27,6 @@ logger = logging.getLogger(__name__)
 
 # Slack limits message text to ~40,000 chars; stay well below it.
 MAX_MESSAGE_LENGTH = 3000
-
-# Matches "payments: question" or "sessions: question" (case-insensitive).
-PREFIX_PATTERN = re.compile(
-    r"^\s*(payments|sessions)\s*:\s*(.+)", re.IGNORECASE | re.DOTALL
-)
-
-USAGE_MESSAGE = (
-    "I couldn't tell which dataset you mean. Please start your message with "
-    "`payments:` or `sessions:` followed by your question.\n\n"
-    "Examples:\n"
-    "• `payments: What is the total payment amount by method?`\n"
-    "• `sessions: How does user activity change over time?`"
-)
-
-
-def parse_dataset_and_question(text):
-    """Return (dataset_name, question) from a message, or None if invalid."""
-    match = PREFIX_PATTERN.match(text or "")
-    if not match:
-        return None
-
-    dataset_name = match.group(1).lower()
-    question = match.group(2).strip()
-    if not question:
-        return None
-
-    return dataset_name, question
-
 
 def format_response(response):
     """Convert a PandasAI response object into text suitable for Slack."""
@@ -98,16 +69,11 @@ def create_app():
         if not text.strip():
             return
 
-        parsed = parse_dataset_and_question(text)
-        if parsed is None:
-            say(USAGE_MESSAGE)
-            return
-
-        dataset_name, question = parsed
+        question = text.strip()
 
         try:
-            say(f"Analyzing the *{dataset_name}* dataset… this may take a moment.")
-            response = ask_question(dataset_name, question)
+            say("Analyzing your question… this may take a moment.")
+            response = ask_question(question)
             say(format_response(response))
         except Exception:
             # Log the traceback but keep the Slack app running.

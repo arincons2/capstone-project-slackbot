@@ -63,29 +63,29 @@ questions:
  #PAYMENTS TABLE 
 
   # Total payment amount by method
-  - text: "payments: What was the total payment amount in USD for card payments?"
+  - text: "What was the total payment amount in USD for card payments?"
     kind: number
     value: 1037682
     tolerance: 10000
 
-  - text: "payments: What was the total payment amount in USD for PayPal payments?"
+  - text: "What was the total payment amount in USD for PayPal payments?"
     kind: number
     value: 417352
     tolerance: 10000
 
-  - text: "payments: What was the total payment amount in USD for Google Pay payments?"
+  - text: "What was the total payment amount in USD for Google Pay payments?"
     kind: number
     value: 310470
     tolerance: 10000
 
-  - text: "payments: What was the total payment amount in USD for Apple Pay payments?"
+  - text: "What was the total payment amount in USD for Apple Pay payments?"
     kind: number
     value: 310344
     tolerance: 10000
 
   # Average payment amount by method
 
-  - text: "payments: What was the average payment amount in USD for card payments?"
+  - text: "What was the average payment amount in USD for card payments?"
     kind: number
     value: 14.4673
     tolerance: 0.15
@@ -126,12 +126,12 @@ questions:
 
   # Number of sessions by activity type
 
-  - text: "sessions: How many sessions were recorded for the browse activity type?"
+  - text: "How many sessions were recorded for the browse activity type?"
     kind: number
     value: 2597635
     tolerance: 25976.35
 
-  - text: "sessions: How many sessions were recorded for the listen activity type?"
+  - text: "How many sessions were recorded for the listen activity type?"
     kind: number
     value: 1306227
     tolerance: 13062.27

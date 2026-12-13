@@ -8,6 +8,9 @@ from pandasai_litellm.litellm import LiteLLM
 
 import tempfile
 import shutil
+import json
+import re
+from litellm import completion
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +60,10 @@ def load_schema(schema_path):
 
 #Initialize LLM and PandasAI:
 llm = LiteLLM(model="gpt-4.1-mini")
+
+# Model used only to classify which dataset a question refers to.
+# Kept explicit so it is easy to change independently of the PandasAI model.
+CLASSIFIER_MODEL = "gpt-4.1-mini"
 
 pai.config.set({
     "llm": llm
@@ -160,22 +167,107 @@ sessions_dataset = create_dataset(SESSIONS_SCHEMA_PATH)
 
 
 
-# Question-answering function
-def ask_question(dataset_name, question):
+# Automatic dataset identification
+DATASETS = {
+    "payments": payments_dataset,
+    "sessions": sessions_dataset,
+}
 
-    # Select the appropriate dataset
-    datasets = {
-        "payments": payments_dataset,
-        "sessions": sessions_dataset,
-    }
+# Metadata (name, description, columns) comes from the YAML files.
+DATASET_METADATA = {
+    schema["name"]: schema
+    for schema in (
+        load_schema(PAYMENTS_SCHEMA_PATH),
+        load_schema(SESSIONS_SCHEMA_PATH),
+    )
+}
 
-    if dataset_name not in datasets:
-        raise ValueError(
-            f"Unknown dataset: {dataset_name}. "
-            f"Available datasets: {list(datasets.keys())}"
+_PREFIX_PATTERN = re.compile(r"^\s*(payments|sessions)\s*:", re.IGNORECASE)
+_NAME_PATTERN = re.compile(r"\b(payments|sessions)\b", re.IGNORECASE)
+
+AMBIGUOUS_MESSAGE = (
+    "I can't tell whether your question is about payments or sessions. "
+    "Could you rephrase it, mentioning what you want to know "
+    "(for example payment amounts or session durations)?"
+)
+
+UNRELATED_MESSAGE = (
+    "I can't answer that question: I only have data about payments "
+    "and sessions. Please ask something about one of those."
+)
+
+
+def _describe_datasets():
+    """Text summary of every dataset's metadata, for the classifier prompt."""
+    parts = []
+    for name, schema in DATASET_METADATA.items():
+        columns = "\n".join(
+            f"    - {c['name']} ({c.get('type', '')}): {c.get('description', '')}"
+            for c in schema.get("columns", [])
         )
+        parts.append(
+            f"Dataset: {name}\n  Description: {schema.get('description', '')}\n"
+            f"  Columns:\n{columns}"
+        )
+    return "\n\n".join(parts)
 
-    dataset = datasets[dataset_name]
+
+def _explicit_dataset(question):
+    """Return the dataset named explicitly in the question, or None."""
+    prefix = _PREFIX_PATTERN.match(question)
+    if prefix:
+        return prefix.group(1).lower()
+
+    mentioned = {m.lower() for m in _NAME_PATTERN.findall(question)}
+    if len(mentioned) == 1:
+        return mentioned.pop()
+    return None
+
+
+def _classify_dataset(question):
+    """Ask the LLM which dataset fits; return payments, sessions, ambiguous or unrelated."""
+    prompt = (
+        "You route questions to one of these datasets.\n\n"
+        f"{_describe_datasets()}\n\n"
+        f"Question: {question}\n\n"
+        "Compare the meaning of the question with the dataset descriptions and "
+        "columns. Reply ONLY with JSON: "
+        '{"dataset": "payments" | "sessions" | "ambiguous" | "unrelated"}. '
+        "Use \"ambiguous\" if both datasets could apply or the question is too "
+        "vague to choose, and \"unrelated\" if neither dataset can answer it."
+    )
+    result = completion(
+        model=CLASSIFIER_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0,
+    )
+    content = result.choices[0].message.content or ""
+    match = re.search(r"\{.*\}", content, re.DOTALL)
+    try:
+        selected = json.loads(match.group(0)).get("dataset") if match else None
+    except (json.JSONDecodeError, AttributeError):
+        selected = None
+
+    if selected in DATASETS:
+        return selected
+    if selected == "unrelated":
+        return "unrelated"
+    return "ambiguous"
+
+
+# Question-answering function
+def ask_question(question):
+
+    # Explicit dataset reference first, otherwise classify with the LLM
+    dataset_name = _explicit_dataset(question) or _classify_dataset(question)
+
+    # Validate that the selected name is exactly a known dataset
+    if dataset_name not in DATASETS:
+        if dataset_name == "unrelated":
+            return UNRELATED_MESSAGE
+        return AMBIGUOUS_MESSAGE
+
+    dataset = DATASETS[dataset_name]
 
     # Generate the answer
     response = dataset.chat(question)
