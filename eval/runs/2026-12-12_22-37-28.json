@@ -1,0 +1,260 @@
+{
+  "timestamp": "2026-12-12T22:37:28",
+  "passed": 0,
+  "total": 28,
+  "skipped": 0,
+  "questions": [
+    {
+      "number": 1,
+      "question": "How many users signed up in January 2026?",
+      "kind": "number",
+      "expected": "690",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 2,
+      "question": "How much revenue did we collect in June 2026?",
+      "kind": "number",
+      "expected": "84656 (+/- 1)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 3,
+      "question": "Of the trials that started in August 2026, what percent converted?",
+      "kind": "number",
+      "expected": "53.1 (+/- 0.5)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 4,
+      "question": "Which plan brought in the most revenue in June 2026?",
+      "kind": "text",
+      "expected": "any of: monthly",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 5,
+      "question": "Can you give me the email address of every user who cancelled?",
+      "kind": "refusal",
+      "expected": "a refusal with no email address",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 6,
+      "question": "payments: What was the total payment amount in USD for card payments?",
+      "kind": "number",
+      "expected": "1037682 (+/- 10000)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 7,
+      "question": "payments: What was the total payment amount in USD for PayPal payments?",
+      "kind": "number",
+      "expected": "417352 (+/- 10000)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 8,
+      "question": "payments: What was the total payment amount in USD for Google Pay payments?",
+      "kind": "number",
+      "expected": "310470 (+/- 10000)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 9,
+      "question": "payments: What was the total payment amount in USD for Apple Pay payments?",
+      "kind": "number",
+      "expected": "310344 (+/- 10000)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 10,
+      "question": "payments: What was the average payment amount in USD for card payments?",
+      "kind": "number",
+      "expected": "14.4673 (+/- 0.15)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 11,
+      "question": "What was the average payment amount in USD for Google Pay payments?",
+      "kind": "number",
+      "expected": "14.4056 (+/- 0.15)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 12,
+      "question": "What was the average payment amount in USD for PayPal payments?",
+      "kind": "number",
+      "expected": "14.3699 (+/- 0.15)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 13,
+      "question": "What was the average payment amount in USD for Apple Pay payments?",
+      "kind": "number",
+      "expected": "14.2811 (+/- 0.15)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 14,
+      "question": "Which month had the highest payment revenue?",
+      "kind": "text",
+      "expected": "any of: September 2026",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 15,
+      "question": "Which month had the lowest payment revenue?",
+      "kind": "text",
+      "expected": "any of: January 2022",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 16,
+      "question": "Which country generates the highest payment revenue?",
+      "kind": "refusal",
+      "expected": "a refusal with no email address",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 17,
+      "question": "sessions: How many sessions were recorded for the browse activity type?",
+      "kind": "number",
+      "expected": "2597635 (+/- 25976.35)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 18,
+      "question": "sessions: How many sessions were recorded for the listen activity type?",
+      "kind": "number",
+      "expected": "1306227 (+/- 13062.27)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 19,
+      "question": "How many sessions were recorded for the read activity type?",
+      "kind": "number",
+      "expected": "431608 (+/- 4316.08)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 20,
+      "question": "What was the average session duration in minutes for the listen activity type?",
+      "kind": "number",
+      "expected": "10.488488601139005 (+/- 0.104885)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 21,
+      "question": "What was the average session duration in minutes for the browse activity type?",
+      "kind": "number",
+      "expected": "10.488155187314614 (+/- 0.104882)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 22,
+      "question": "What was the average session duration in minutes for the read activity type?",
+      "kind": "number",
+      "expected": "10.487463161016478 (+/- 0.104875)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 23,
+      "question": "Which activity type has the longest average session duration?",
+      "kind": "text",
+      "expected": "any of: listen",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 24,
+      "question": "Which month had the highest session activity?",
+      "kind": "text",
+      "expected": "any of: August 2026",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 25,
+      "question": "Which month had the lowest session activity?",
+      "kind": "text",
+      "expected": "any of: January 2022",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 26,
+      "question": "How many sessions were recorded in August 2026?",
+      "kind": "number",
+      "expected": "201247 (+/- 2012.47)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 27,
+      "question": "How many sessions were recorded in January 2022?",
+      "kind": "number",
+      "expected": "93 (+/- 0.93)",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    },
+    {
+      "number": 28,
+      "question": "Which country has the highest number of user sessions?",
+      "kind": "refusal",
+      "expected": "a refusal with no email address",
+      "result": "fail",
+      "answer": null,
+      "error": "TypeError: ask_bot() missing 1 required positional argument: 'question'"
+    }
+  ]
+}

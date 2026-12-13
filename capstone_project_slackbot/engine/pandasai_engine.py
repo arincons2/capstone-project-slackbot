@@ -117,6 +117,10 @@ def create_dataset(schema_path):
             temp_dir.relative_to(datasets_dir) / dataset_name
         ).as_posix()
 
+        print(f"DEBUG - dataset_name: {dataset_name!r}")
+        print(f"DEBUG - temp_dir: {temp_dir!r}")
+        print(f"DEBUG - relative_path: {relative_path!r}")
+
         dataset = pai.load(relative_path)
 
     return dataset
