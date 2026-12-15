@@ -110,11 +110,11 @@ questions:
 
   - text: "Which month had the highest payment revenue?"
     kind: text
-    any_of: ["September 2026"]
+    any_of: ["September 2026", "2026-09"]
 
   - text: "Which month had the lowest payment revenue?"
     kind: text
-    any_of: ["January 2022"]
+    any_of: ["January 2022","2022-01"]
 
 
 #"Which country generates the highest payment revenue?"
@@ -147,7 +147,7 @@ questions:
     kind: number
     value: 10.4884886011390057
     tolerance: 0.104885
-
+###Until here, there are 20 questions
   - text: "What was the average session duration in minutes for the browse activity type?"
     kind: number
     value: 10.4881551873146150
@@ -167,11 +167,11 @@ questions:
 
   - text: "Which month had the highest session activity?"
     kind: text
-    any_of: ["August 2026"]
+    any_of: ["August 2026","2026-08"]
 
   - text: "Which month had the lowest session activity?"
     kind: text
-    any_of: ["January 2022"]
+    any_of: ["January 2022","2022-01"]
 
   - text: "How many sessions were recorded in August 2026?"
     kind: number

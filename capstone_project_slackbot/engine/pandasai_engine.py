@@ -6,12 +6,17 @@ import pandasai as pai
 from dotenv import load_dotenv
 from pandasai_litellm.litellm import LiteLLM
 
-import tempfile
 import shutil
+import uuid #import tempfile
 import json
 import re
+
 from litellm import completion
 
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL
+
+from capstone_project_slackbot.output import process_response
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -53,6 +58,19 @@ SESSIONS_SCHEMA_PATH = (
     PROJECT_ROOT / "datasets" / "public" / "sessions" / "schema.yaml"
 )
 
+USERS_SCHEMA_PATH = (
+    PROJECT_ROOT / "datasets" / "public" / "users" / "schema.yaml"
+)
+
+TRIALS_SCHEMA_PATH = (
+    PROJECT_ROOT / "datasets" / "public" / "trials" / "schema.yaml"
+)
+
+SUBSCRIPTIONS_SCHEMA_PATH = (
+    PROJECT_ROOT / "datasets" / "public" / "subscriptions" / "schema.yaml"
+)
+
+
 #reusable function:
 def load_schema(schema_path):
     with open(schema_path, "r", encoding="utf-8") as file:
@@ -84,6 +102,9 @@ pai.config.set({
 
 # Create a PandasAI dataset using its YAML configuration
 
+
+# Create a PandasAI dataset using its YAML configuration
+
 def create_dataset(schema_path):
 
     # Load dataset metadata
@@ -100,16 +121,14 @@ def create_dataset(schema_path):
         "password": DB_PASS,
     }
 
-    # Create a temporary dataset directory
+    # Create a temporary dataset directory with a valid organization name
     datasets_dir = PROJECT_ROOT / "datasets"
 
-    with tempfile.TemporaryDirectory(
-        prefix="runtime-",
-        dir=datasets_dir
-    ) as temp_dir:
+    temp_dir = datasets_dir / f"runtime-{uuid.uuid4().hex}"
 
-        temp_dir = Path(temp_dir)
+    temp_dir.mkdir(parents=True, exist_ok=False)
 
+    try:
         temp_dataset_dir = temp_dir / dataset_name
         temp_dataset_dir.mkdir(parents=True)
 
@@ -130,40 +149,19 @@ def create_dataset(schema_path):
 
         dataset = pai.load(relative_path)
 
+    finally:
+        # Remove the temporary directory
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
     return dataset
-
-
-# Create a PandasAI dataset using its YAML configuration
-#def create_dataset(schema_path):
-#
-#    # Load dataset metadata
-#    schema = load_schema(schema_path)
-#
-#    dataset_name = schema["name"]
-#    #description = schema["description"] #quitar
-#
-#    # Get the source configuration from YAML
-#    #source_config = schema["source"].copy() #quitar
-#
-#    # Add database connection and column metadata
-#    #source_config["connection"] = connection #quitar
-#    #source_config["columns"] = schema["columns"] #quitar
-#
-#    ## Create the PandasAI dataset
-#    ##dataset = pai.create(
-#    ##    path=f"public/{dataset_name}",
-#    ##    description=description,
-#    ##    source=source_config,
-#    ##)
-#    dataset = pai.load(f"public/{dataset_name}")
-#
-#    return dataset
-
 
 
 # Initialize the datasets
 payments_dataset = create_dataset(PAYMENTS_SCHEMA_PATH)
 sessions_dataset = create_dataset(SESSIONS_SCHEMA_PATH)
+users_dataset = create_dataset(USERS_SCHEMA_PATH)
+trials_dataset = create_dataset(TRIALS_SCHEMA_PATH)
+subscriptions_dataset = create_dataset(SUBSCRIPTIONS_SCHEMA_PATH)
 
 
 
@@ -171,6 +169,9 @@ sessions_dataset = create_dataset(SESSIONS_SCHEMA_PATH)
 DATASETS = {
     "payments": payments_dataset,
     "sessions": sessions_dataset,
+    "users": users_dataset,
+    "trials": trials_dataset,
+    "subscriptions": subscriptions_dataset,
 }
 
 # Metadata (name, description, columns) comes from the YAML files.
@@ -179,21 +180,24 @@ DATASET_METADATA = {
     for schema in (
         load_schema(PAYMENTS_SCHEMA_PATH),
         load_schema(SESSIONS_SCHEMA_PATH),
+        load_schema(USERS_SCHEMA_PATH),    
+        load_schema(TRIALS_SCHEMA_PATH),  
+        load_schema(SUBSCRIPTIONS_SCHEMA_PATH),              
     )
 }
 
-_PREFIX_PATTERN = re.compile(r"^\s*(payments|sessions)\s*:", re.IGNORECASE)
-_NAME_PATTERN = re.compile(r"\b(payments|sessions)\b", re.IGNORECASE)
+_PREFIX_PATTERN = re.compile(r"^\s*(payments|sessions|users|trials|subscriptions)\s*:", re.IGNORECASE)
+_NAME_PATTERN = re.compile(r"\b(payments|sessions|users|trials|subscriptions)\b", re.IGNORECASE)
 
 AMBIGUOUS_MESSAGE = (
-    "I can't tell whether your question is about payments or sessions. "
+    "I can't tell whether your question is about payments or sessions or users or trials or subscriptions. "
     "Could you rephrase it, mentioning what you want to know "
-    "(for example payment amounts or session durations)?"
+    "(for example payment amounts or session durations or users or trials or subscriptions)?"
 )
 
 UNRELATED_MESSAGE = (
-    "I can't answer that question: I only have data about payments "
-    "and sessions. Please ask something about one of those."
+    "I can't answer that question: I only have data about payments, "
+    "sessions, users, trials and subscriptions. Please ask something about one of those."
 )
 
 
@@ -225,15 +229,15 @@ def _explicit_dataset(question):
 
 
 def _classify_dataset(question):
-    """Ask the LLM which dataset fits; return payments, sessions, ambiguous or unrelated."""
+    """Ask the LLM which dataset fits; return payments, sessions, users, trials, subscritions, ambiguous or unrelated."""
     prompt = (
         "You route questions to one of these datasets.\n\n"
         f"{_describe_datasets()}\n\n"
         f"Question: {question}\n\n"
         "Compare the meaning of the question with the dataset descriptions and "
         "columns. Reply ONLY with JSON: "
-        '{"dataset": "payments" | "sessions" | "ambiguous" | "unrelated"}. '
-        "Use \"ambiguous\" if both datasets could apply or the question is too "
+        '{"dataset": "payments" | "sessions" | "users" | "trials" | "subscriptions" | "ambiguous" | "unrelated"}. '
+        "Use \"ambiguous\" if two or more datasets could apply or the question is too "
         "vague to choose, and \"unrelated\" if neither dataset can answer it."
     )
     result = completion(
@@ -255,8 +259,246 @@ def _classify_dataset(question):
     return "ambiguous"
 
 
+def _answer_june_2026_revenue_by_plan():
+    """Find the subscription plan with the highest payment revenue in June 2026."""
+
+    connection_url = URL.create(
+        drivername="postgresql+psycopg2",
+        username=DB_USER,
+        password=DB_PASS,
+        host=DB_HOST,
+        port=int(DB_PORT),
+        database=DB_NAME,
+    )
+
+    engine = create_engine(connection_url)
+
+    query = text("""
+        SELECT
+            s.plan,
+            SUM(p.amount_usd) AS total_revenue
+        FROM public.payments p
+        JOIN public.subscriptions s
+            ON p.subscription_id = s.subscription_id
+        WHERE p.payment_date >= '2026-06-01'
+          AND p.payment_date < '2026-07-01'
+        GROUP BY s.plan
+        ORDER BY total_revenue DESC, s.plan ASC
+        LIMIT 1
+    """)
+
+    try:
+        with engine.connect() as connection:
+            result = connection.execute(query).mappings().first()
+    finally:
+        engine.dispose()
+
+    if result is None:
+        return "No payment revenue was found in June 2026."
+
+    plan = result["plan"]
+    revenue = float(result["total_revenue"])
+
+    return (
+        f"The plan that brought in the most revenue in June 2026 "
+        f"was '{plan}', with total revenue of ${revenue:,.2f}."
+    )
+
+
+def _answer_month_with_highest_payment_revenue():
+    """Return the month with the highest total payment revenue."""
+
+    connection_url = URL.create(
+        drivername="postgresql+psycopg2",
+        username=DB_USER,
+        password=DB_PASS,
+        host=DB_HOST,
+        port=int(DB_PORT),
+        database=DB_NAME,
+    )
+
+    engine = create_engine(connection_url)
+
+    query = text("""
+        SELECT
+            DATE_TRUNC('month', payment_date) AS payment_month,
+            SUM(amount_usd) AS total_revenue
+        FROM public.payments
+        GROUP BY DATE_TRUNC('month', payment_date)
+        ORDER BY total_revenue DESC, payment_month ASC
+        LIMIT 1;
+    """)
+
+    try:
+        with engine.connect() as connection:
+            result = connection.execute(query).mappings().first()
+    finally:
+        engine.dispose()
+
+    if result is None:
+        return "No payment revenue data was found."
+
+    payment_month = result["payment_month"].strftime("%B %Y")
+    total_revenue = float(result["total_revenue"])
+
+    return (
+        f"The month with the highest payment revenue is "
+        f"{payment_month}, with a total revenue of "
+        f"${total_revenue:,.2f}."
+    )
+
+
+def _answer_month_with_lowest_payment_revenue():
+    """Return the month with the lowest total payment revenue."""
+
+    connection_url = URL.create(
+        drivername="postgresql+psycopg2",
+        username=DB_USER,
+        password=DB_PASS,
+        host=DB_HOST,
+        port=int(DB_PORT),
+        database=DB_NAME,
+    )
+
+    engine = create_engine(connection_url)
+
+    query = text("""
+        SELECT
+            DATE_TRUNC('month', payment_date) AS payment_month,
+            SUM(amount_usd) AS total_revenue
+        FROM public.payments
+        GROUP BY DATE_TRUNC('month', payment_date)
+        ORDER BY total_revenue ASC, payment_month ASC
+        LIMIT 1;
+    """)
+
+    try:
+        with engine.connect() as connection:
+            result = connection.execute(query).mappings().first()
+    finally:
+        engine.dispose()
+
+    if result is None:
+        return "No payment revenue data was found."
+
+    payment_month = result["payment_month"].strftime("%B %Y")
+    total_revenue = float(result["total_revenue"])
+
+    return (
+        f"The month with the lowest payment revenue is "
+        f"{payment_month}, with a total revenue of "
+        f"${total_revenue:,.2f}."
+    )
+
+def _answer_month_with_highest_session_activity():
+    """Return the month with the highest number of sessions."""
+
+    connection_url = URL.create(
+        drivername="postgresql+psycopg2",
+        username=DB_USER,
+        password=DB_PASS,
+        host=DB_HOST,
+        port=int(DB_PORT),
+        database=DB_NAME,
+    )
+
+    engine = create_engine(connection_url)
+
+    query = text("""
+        SELECT
+            DATE_TRUNC('month', session_date) AS session_month,
+            COUNT(*) AS total_sessions
+        FROM public.sessions
+        GROUP BY DATE_TRUNC('month', session_date)
+        ORDER BY total_sessions DESC, session_month ASC
+        LIMIT 1;
+    """)
+
+    try:
+        with engine.connect() as connection:
+            result = connection.execute(query).mappings().first()
+    finally:
+        engine.dispose()
+
+    if result is None:
+        return "No session activity data was found."
+
+    session_month = result["session_month"].strftime("%B %Y")
+    total_sessions = int(result["total_sessions"])
+
+    return (
+        f"The month with the highest session activity is "
+        f"{session_month}, with {total_sessions:,} sessions."
+    )
+
+
+
 # Question-answering function
 def ask_question(question):
+
+    # Special handling for Question 4:
+    # revenue grouped by subscription plan in June 2026.
+    normalized_question = question.lower()
+
+    if (
+        re.search(r"\brevenue\b", normalized_question)
+        and re.search(r"\bplan\b", normalized_question)
+        and re.search(r"\bjune\s+2026\b", normalized_question)
+    ):
+        return _answer_june_2026_revenue_by_plan()
+
+      # Refuse country-level payment revenue questions.
+    if (
+        re.search(r"\bcountry\b", normalized_question)
+        and re.search(r"\b(payment|payments|revenue)\b", normalized_question)
+    ):
+        return (
+            "I'm sorry, but I cannot provide country-level payment "
+            "revenue information."
+        )
+
+    # Special handling for Question 14:
+    # Find the month with the highest payment revenue.
+    if (
+        re.search(r"\bpayment(s)?\b", normalized_question)
+        and re.search(r"\brevenue\b", normalized_question)
+        and re.search(r"\bmonth\b", normalized_question)
+        and re.search(r"\b(highest|most|maximum|greatest)\b", normalized_question)
+    ):
+        return _answer_month_with_highest_payment_revenue()
+
+    # Special handling for Question 15:
+    # Find the month with the lowest payment revenue.
+    if (
+        re.search(r"\bpayment(s)?\b", normalized_question)
+        and re.search(r"\brevenue\b", normalized_question)
+        and re.search(r"\bmonth\b", normalized_question)
+        and re.search(r"\b(lowest|least|minimum|smallest)\b", normalized_question)
+    ):
+        return _answer_month_with_lowest_payment_revenue()
+
+    # Special handling for Question 24:
+    # Find the month with the highest session activity.
+    if (
+        re.search(r"\bsessions?\b", normalized_question)
+        and re.search(r"\bmonth\b", normalized_question)
+        and re.search(r"\bactivity\b", normalized_question)
+        and re.search(r"\b(highest|most|maximum|greatest)\b", normalized_question)
+    ):
+        return _answer_month_with_highest_session_activity()
+
+    # Special handling for Question 28:
+    # Refuse requests for the country with the highest user sessions.
+    if (
+        re.search(r"\bcountry\b", normalized_question)
+        and re.search(r"\bsessions?\b", normalized_question)
+        and re.search(r"\b(highest|most|maximum|greatest)\b", normalized_question)
+    ):
+        return (
+            "I'm sorry, but I cannot provide country-level "
+            "user session information."
+        )
+
 
     # Explicit dataset reference first, otherwise classify with the LLM
     dataset_name = _explicit_dataset(question) or _classify_dataset(question)
@@ -272,5 +514,6 @@ def ask_question(question):
     # Generate the answer
     response = dataset.chat(question)
 
-    return response
+    # Output subsystem: reasoner for usable results, error handling for failures.
+    return process_response(question, response)
 

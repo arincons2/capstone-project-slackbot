@@ -21,6 +21,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(PROJECT_ROOT / ".env")
 
 from capstone_project_slackbot.engine.pandasai_engine import ask_question  # noqa: E402
+from capstone_project_slackbot.output import handle_error  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -75,13 +76,10 @@ def create_app():
             say("Analyzing your question… this may take a moment.")
             response = ask_question(question)
             say(format_response(response))
-        except Exception:
+        except Exception as exc:
             # Log the traceback but keep the Slack app running.
             logger.exception("Error while processing question: %r", question)
-            say(
-                "Sorry, something went wrong while processing your question. "
-                "Please try rephrasing it or try again later."
-            )
+            say(handle_error(exc, question).user_message)
 
     return app
 

@@ -28,6 +28,7 @@ slack-bolt = "^1.31.0"
 [tool.poetry.group.dev.dependencies]
 ruff = "^0.6.5"
 black = "^24.8.0"
+pytest = "^9.2.0"
 
 [build-system]
 requires = ["poetry-core"]
