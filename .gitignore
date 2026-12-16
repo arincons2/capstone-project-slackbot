@@ -30,6 +30,6 @@ outputs/*
 Thumbs.db
 
 #PandasAI
-datasets/
+#datasets/
 exports/
 pandasai.log

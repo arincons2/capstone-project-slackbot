@@ -21,6 +21,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(PROJECT_ROOT / ".env")
 
 from capstone_project_slackbot.engine.pandasai_engine import ask_question  # noqa: E402
+from capstone_project_slackbot.intake import ALLOW, intake_check  # noqa: E402
 from capstone_project_slackbot.output import handle_error  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -42,6 +43,27 @@ def format_response(response):
         text = text[:MAX_MESSAGE_LENGTH] + "\n… (answer truncated)"
 
     return text
+
+
+def process_question(question):
+    """Run intake validation + guardrail, then the engine only if allowed.
+
+    Returns the text to send to Slack. CLARIFY and REJECT decisions are answered
+    with the guardrail's message and never reach the PandasAI engine.
+    """
+    result, decision = intake_check(question)
+    logger.info(
+        "Intake: status=%s action=%s datasets=%s reason=%s",
+        result.status,
+        decision.action,
+        result.datasets,
+        result.reason,
+    )
+
+    if decision.action == ALLOW and decision.allow_execution:
+        return format_response(ask_question(question))
+
+    return decision.message
 
 
 def create_app():
@@ -74,8 +96,7 @@ def create_app():
 
         try:
             say("Analyzing your question… this may take a moment.")
-            response = ask_question(question)
-            say(format_response(response))
+            say(process_question(question))
         except Exception as exc:
             # Log the traceback but keep the Slack app running.
             logger.exception("Error while processing question: %r", question)

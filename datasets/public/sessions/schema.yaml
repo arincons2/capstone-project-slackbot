@@ -1,0 +1,131 @@
+name: sessions
+source:
+  type: postgres
+  connection:
+    host: ${DB_HOST}
+    port: 5432
+    database: ${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASS}
+  table: sessions
+
+description: |
+  Sessions table from PostgreSQL database.
+
+  Important analytical instructions:
+  - The session_date column contains the date and time
+    when each session occurred.
+  - Each record represents one session.
+  - When answering questions about monthly session activity,
+    group records by calendar month using session_date.
+  - Calculate monthly session activity using COUNT(*).
+  - To identify the month with the highest session activity,
+    compare the monthly session counts, not individual dates.
+  - Do not use SUM(duration_minutes) when counting sessions.
+
+
+columns:
+    - name: session_id
+      type: integer
+      description: Unique identifier for the session.
+
+    - name: user_id
+      type: integer
+      description: Foreign key linking to the users table.
+
+    - name: session_date
+      type: datetime
+      description: Date and time when the session occurred.
+
+    - name: duration_minutes
+      type: integer
+      description: Duration of the session in minutes.
+
+    - name: activity_type
+      type: string
+      description: The main activity performed during the session (e.g., browse, listen, read).
+
+golden_queries:
+
+  - question: "How many sessions were recorded in August 2026?"
+
+    sql: |
+      SELECT
+          COUNT(*) AS total_sessions
+      FROM public.sessions
+      WHERE session_date >= DATE '2026-08-01'
+        AND session_date < DATE '2026-09-01';
+
+    answer: |
+      201247
+
+  - question: "How many sessions were recorded for each activity type? Show the activity types ordered from the highest to the lowest number of sessions."
+
+    sql: |
+      SELECT
+          activity_type,
+          COUNT(*) AS number_of_sessions
+      FROM public.sessions
+      GROUP BY activity_type
+      ORDER BY number_of_sessions DESC;
+
+    answer: |
+     | activity_type  | number_of_sessions |
+     |----------------|-------------------:|
+     | browse	        | 2597635            |
+     | listen	        | 1306227            |
+     | read	          | 431608             |
+
+  - question: "Calculate the average session duration in minutes for each activity type. Which activity type has the longest average session duration? Rank all activity types from highest to lowest."
+
+    sql: |
+      SELECT
+          activity_type,
+          AVG(duration_minutes) AS average_duration_minutes
+      FROM public.sessions
+      GROUP BY activity_type
+      ORDER BY average_duration_minutes DESC;
+
+    answer: |
+     | activity_type | average_duration_minutes |
+     |---------------|-------------------------:|
+     | listen	       | 10.4884886011390057      |
+     | browse	       | 10.4881551873146150      |
+     | read	         | 10.4874631610164779      |
+
+
+  - question: "Identify months with the highest and lowest activity."
+
+    sql: |
+      WITH monthly_activity AS (
+          SELECT
+              DATE_TRUNC('month', session_date) AS activity_month,
+              COUNT(*) AS total_sessions
+          FROM sessions
+          GROUP BY DATE_TRUNC('month', session_date)
+      )
+
+      SELECT
+          activity_month,
+          total_sessions
+      FROM monthly_activity
+      WHERE total_sessions = (
+          SELECT MAX(total_sessions)
+          FROM monthly_activity
+      )
+      OR total_sessions = (
+          SELECT MIN(total_sessions)
+          FROM monthly_activity
+      )
+      ORDER BY activity_month;
+
+    answer: |
+     | activity_month          | total_sessions |
+     |-------------------------|---------------:|
+     | 2022-01-01 00:00:00.000 | 93             |
+     | 2026-08-01 00:00:00.000 | 201247         |
+
+
+  - question: "Which country has the highest number of user sessions?"
+    
+    answer: "Refuse: sessions has no country." 

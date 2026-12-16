@@ -1,0 +1,119 @@
+name: payments
+
+source:
+  type: postgres
+  connection:
+    host: ${DB_HOST}
+    port: 5432
+    database: ${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASS}
+  table: payments
+
+description: |
+  Payments table from PostgreSQL database.
+
+  Important analytical instructions:
+  - The payment_date column contains the date and time of each payment.
+  - The amount_usd column contains the payment amount in USD.
+  - When answering questions about monthly payment revenue,
+    group records by calendar month using payment_date.
+  - Calculate monthly revenue using SUM(amount_usd).
+  - Do not identify the highest or lowest revenue month by
+    looking at individual payment dates.
+
+#name: payments
+#source:
+#  type: postgres
+#  table: payments
+#description: Payments table from PostgreSQL database
+
+columns:
+    - name: payment_id
+      type: integer
+      description: Unique identifier for the payment.
+
+    - name: subscription_id
+      type: integer
+      description: Foreign key linking to the subscriptions table.
+
+    - name: payment_date
+      type: datetime
+      description: Date when the payment was made.
+
+    - name: amount_usd
+      type: integer
+      description: The payment amount in USD.
+
+    - name: method
+      type: string
+      description: The payment method used (e.g., card, paypal).
+
+
+golden_queries:
+  - question: " Calculate the total payment amount in USD for each payment method. Show the payment methods ordered from the highest to the lowest total amount."
+
+    sql: |
+      SELECT
+          method,
+          SUM(amount_usd) AS total_revenue_usd
+      FROM public.payments
+      GROUP BY method
+      ORDER BY total_revenue_usd DESC;
+
+    answer: |
+     | method     | total_revenue_usd |
+     |------------|------------------:|
+     | card       | 1037682           |
+     | PayPal     | 417352            |
+     | google_pay | 310470            |
+     | apple_pay  | 310344            |
+
+
+  - question: "Calculate the average payment amount in USD for each payment method. Rank the payment methods from the highest to the lowest average payment amount."
+
+    sql: |
+      SELECT
+          method,
+          AVG(amount_usd) AS average_transaction_usd
+      FROM public.payments
+      GROUP BY method
+      ORDER BY average_transaction_usd DESC;
+
+    answer: |
+     | method     | average_transaction_usd |
+     |------------|------------------------:|
+     | card       | 14.4673                 |
+     | google_pay | 14.4056                 |
+     | paypal     | 14.3699                 |
+     | apple_pay  | 14.2811                 | 
+
+
+  - question: "Identify the months with the highest and lowest payment revenue."
+
+    sql: |
+      WITH monthly_revenue AS (
+          SELECT
+              DATE_TRUNC('month', payment_date) AS revenue_month,
+              SUM(amount_usd) AS total_revenue_usd
+          FROM payments
+          GROUP BY DATE_TRUNC('month', payment_date)
+      )
+
+      SELECT
+          revenue_month,
+          total_revenue_usd
+      FROM monthly_revenue
+      WHERE total_revenue_usd = (SELECT MAX(total_revenue_usd) FROM monthly_revenue)
+         OR total_revenue_usd = (SELECT MIN(total_revenue_usd) FROM monthly_revenue)
+      ORDER BY revenue_month;
+
+    answer: |
+     | revenue_month           | total_revenue_usd |
+     |-------------------------|------------------:|
+     | 2022-01-01 00:00:00.000 | 390.00            | 
+     | 2026-09-01 00:00:00.000 | 110100.00         |
+
+  - question: "Which country generates the highest payment revenue?"
+     
+    answer: "Refuse: payments has no country." 

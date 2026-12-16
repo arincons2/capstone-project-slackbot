@@ -1,0 +1,31 @@
+name: users
+
+source:
+  type: postgres
+  connection:
+    host: ${DB_HOST}
+    port: 5432
+    database: ${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASS}
+  table: users
+description: Users table from PostgreSQL database
+
+
+columns:
+
+    - name: user_id
+      type: integer
+      description: Unique identifier for the user.
+
+    - name: signup_date
+      type: datetime
+      description: Date and time when the user signed up.
+
+    - name: country
+      type: string
+      description: User's country, based on IP geolocation during signup.
+
+    - name: device_type
+      type: string
+      description: The type of device used for signing up (e.g., iOS, Android, Web).

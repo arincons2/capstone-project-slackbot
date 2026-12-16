@@ -1,0 +1,38 @@
+name: subscriptions
+
+source:
+  type: postgres
+  connection:
+    host: ${DB_HOST}
+    port: 5432
+    database: ${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASS}
+  table: subscriptions
+
+description: Subscriptions table from PostgreSQL database
+
+columns:
+    - name: subscription_id
+      type: integer
+      description: Unique identifier for the subscription.
+
+    - name: user_id 
+      type: integer
+      description: Foreign key linking to the users table.
+
+    - name: plan
+      type: string
+      description: The subscription plan (e.g., free, monthly, annual).
+
+    - name: start_date
+      type: datetime
+      description: Date when the subscription started.
+
+    - name: end_date
+      type: datetime
+      description: Date when the subscription ended (if applicable).
+
+    - name: status
+      type: string
+      description: Current status of the subscription (e.g., active, canceled, expired).
