@@ -9,7 +9,10 @@ source:
     user: ${DB_USER}
     password: ${DB_PASS}
   table: users
-description: Users table from PostgreSQL database
+description: Users table from PostgreSQL database.
+grain: One row per registered user (one signup).
+primary_key: user_id
+role: dimension
 
 
 columns:

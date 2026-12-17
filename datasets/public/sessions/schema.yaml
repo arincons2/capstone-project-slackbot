@@ -24,6 +24,21 @@ description: |
   - Do not use SUM(duration_minutes) when counting sessions.
 
 
+  Reusable definitions (full detail in the measures and derived_dimensions
+  sections of this file):
+  - Measure session_count = COUNT(*). One row is one session, so counting
+    rows counts sessions.
+  - Derived dimension session_month = DATE_TRUNC('month', session_date).
+    Group by it for monthly trends, or filter a calendar month with
+    session_date >= first day of the month and session_date < first day of
+    the next month.
+  - Month with the highest (lowest) session activity: group by session_month,
+    compute session_count, order it descending (ascending), break ties with
+    session_month ascending, and keep one row.
+grain: one row per user session (one activity).
+primary_key: session_id
+role: fact
+
 columns:
     - name: session_id
       type: integer
@@ -44,6 +59,29 @@ columns:
     - name: activity_type
       type: string
       description: The main activity performed during the session (e.g., browse, listen, read).
+
+measures:
+  - name: session_count
+    description: >
+      Number of sessions. Each row of the table is one session, so it is the
+      row count. It is additive across months and activity types. It is not
+      the sum of duration_minutes.
+    expression: COUNT(*)
+    dataset: sessions
+    source_columns: [session_id]
+    aggregation: count
+
+derived_dimensions:
+  - name: session_month
+    description: >
+      Calendar month of the session, truncated to the first day of the month.
+      Use it to group sessions by month, or to filter a month, for example
+      session_month = DATE '2026-08-01'.
+    expression: DATE_TRUNC('month', session_date)
+    dataset: sessions
+    source_columns: [session_date]
+    data_type: datetime
+    usage: [group_by, filter]
 
 golden_queries:
 
@@ -128,4 +166,22 @@ golden_queries:
 
   - question: "Which country has the highest number of user sessions?"
     
-    answer: "Refuse: sessions has no country." 
+    answer: "Refuse: sessions has no country."
+
+  - question: "Which month had the highest session activity? Show the month and its number of sessions."
+
+    sql: |
+      -- session_month = DATE_TRUNC('month', session_date)
+      -- session_count = COUNT(*)
+      SELECT
+          DATE_TRUNC('month', session_date) AS session_month,
+          COUNT(*) AS session_count
+      FROM public.sessions
+      GROUP BY DATE_TRUNC('month', session_date)
+      ORDER BY session_count DESC, session_month ASC
+      LIMIT 1;
+
+    answer: |
+     | session_month           | session_count |
+     |-------------------------|--------------:|
+     | 2026-08-01 00:00:00.000 | 201247        |

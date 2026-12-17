@@ -45,6 +45,8 @@ The Intake subsystem is responsible for receiving and parsing the user's questio
 The Engine subsystem is responsible for processing the validated question through PandasAI.
 
 - **Reasoner (PandasAI):** Interprets the user's question and generates the corresponding SQL query to retrieve the requested information from the PostgreSQL database.
+- **Dataset routing:** Decides whether the question needs one dataset or several (a `dataset:` prefix selects that dataset; otherwise an LLM classifier decides, together with any dataset named in the question) and answers ambiguous or unrelated questions with a clarification or limitation message.
+- **Semantic context retrieval:** Retrieves the relevant semantic-layer metadata and passes it to PandasAI as context for SQL generation (see 3.5).
 
 The engine also relies on the external semantic layer or data dictionary, which provides context about the available data.
 
@@ -62,6 +64,23 @@ The external environment provides the data resources required by the agent:
 
 - **Semantic layer or data dictionary:** Provides information and context about the database and its data.
 - **PostgreSQL database:** Stores the data that the agent queries to answer users' questions.
+
+### 3.5 Semantic Layer
+
+The semantic layer is a set of YAML files maintained with the project in `datasets/public/`:
+
+- **Table schemas** (`datasets/public/<table>/schema.yaml`): name, source, description, grain, primary key, role and columns. Where defined, they also hold measures, derived dimensions and individual-table Golden Queries.
+- **Relationships** (`datasets/public/relationships.yaml`): the documented joins between tables, each with its source and destination table, join type, join condition, cardinality (guaranteed and observed), description, analytical guidance and restrictions.
+- **Cross-table Golden Queries** (`datasets/public/cross_table_queries.yaml`): reference patterns for questions that need a JOIN, with example questions, required tables, relationship names, measures, dimensions, analytical guidance and a SQL reference.
+
+PandasAI 3.x ignores these custom keys, so `capstone_project_slackbot/engine/pandasai_engine.py` loads the files, retrieves only the relevant parts and passes them to the PandasAI agent as its description, which is the system message used when SQL is generated:
+
+- **Single-table question:** only that table's metadata is provided, and no JOINs are added.
+- **Multi-table question:** the documented relationships needed to connect the tables (including intermediate tables on a documented path) and the matching cross-table Golden Queries are also provided. SQL must use the documented join conditions, respect the cardinality and avoid fanout and double counting.
+- **No documented relationship:** the engine does not guess a join; the user receives a message explaining the limitation.
+- **Missing or malformed semantic files:** the engine falls back to the default PandasAI behavior.
+
+**Convention:** new tables, measures, relationships or cross-table patterns are documented in these files. The rules for writing and reviewing SQL are in `AGENTS.md` (Semantic Layer Instructions).
 
 ## 4. Key Inputs and Outputs
 

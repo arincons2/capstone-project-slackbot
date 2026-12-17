@@ -10,6 +10,7 @@ source:
     password: ${DB_PASS}
   table: payments
 
+
 description: |
   Payments table from PostgreSQL database.
 
@@ -21,6 +22,22 @@ description: |
   - Calculate monthly revenue using SUM(amount_usd).
   - Do not identify the highest or lowest revenue month by
     looking at individual payment dates.
+
+
+  Reusable definitions (full detail in the measures and derived_dimensions
+  sections of this file):
+  - Measure total_payment_revenue_usd = SUM(amount_usd). Payment revenue is
+    the sum of payment amounts, never a count of payments.
+  - Derived dimension payment_month = DATE_TRUNC('month', payment_date).
+    Group by it for monthly trends, or filter a calendar month with
+    payment_date >= first day of the month and payment_date < first day of
+    the next month.
+  - Month with the highest (lowest) payment revenue: group by payment_month,
+    compute total_payment_revenue_usd, order it descending (ascending), break
+    ties with payment_month ascending, and keep one row.
+grain: one row per payment transaction.
+primary_key: payment_id
+role: fact
 
 #name: payments
 #source:
@@ -42,13 +59,36 @@ columns:
       description: Date when the payment was made.
 
     - name: amount_usd
-      type: integer
+      type: float
       description: The payment amount in USD.
 
     - name: method
       type: string
       description: The payment method used (e.g., card, paypal).
 
+
+measures:
+  - name: total_payment_revenue_usd
+    description: >
+      Total payment revenue in USD: the sum of the payment amounts. It is
+      additive, so it can be grouped by any dimension (month, payment method)
+      or filtered by any period. It is not a count of payments.
+    expression: SUM(amount_usd)
+    dataset: payments
+    source_columns: [amount_usd]
+    aggregation: sum
+
+derived_dimensions:
+  - name: payment_month
+    description: >
+      Calendar month of the payment, truncated to the first day of the month.
+      Use it to group payments by month, or to filter a month, for example
+      payment_month = DATE '2026-06-01'.
+    expression: DATE_TRUNC('month', payment_date)
+    dataset: payments
+    source_columns: [payment_date]
+    data_type: datetime
+    usage: [group_by, filter]
 
 golden_queries:
   - question: " Calculate the total payment amount in USD for each payment method. Show the payment methods ordered from the highest to the lowest total amount."
@@ -65,7 +105,7 @@ golden_queries:
      | method     | total_revenue_usd |
      |------------|------------------:|
      | card       | 1037682           |
-     | PayPal     | 417352            |
+     | paypal     | 417532            |
      | google_pay | 310470            |
      | apple_pay  | 310344            |
 
@@ -116,4 +156,40 @@ golden_queries:
 
   - question: "Which country generates the highest payment revenue?"
      
-    answer: "Refuse: payments has no country." 
+    answer: "Refuse: payments has no country."
+
+  - question: "Which month had the highest payment revenue? Show the month and its total revenue in USD."
+
+    sql: |
+      -- payment_month = DATE_TRUNC('month', payment_date)
+      -- total_payment_revenue_usd = SUM(amount_usd)
+      SELECT
+          DATE_TRUNC('month', payment_date) AS payment_month,
+          SUM(amount_usd) AS total_payment_revenue_usd
+      FROM public.payments
+      GROUP BY DATE_TRUNC('month', payment_date)
+      ORDER BY total_payment_revenue_usd DESC, payment_month ASC
+      LIMIT 1;
+
+    answer: |
+     | payment_month           | total_payment_revenue_usd |
+     |-------------------------|--------------------------:|
+     | 2026-09-01 00:00:00.000 | 110100.00                 |
+
+  - question: "Which month had the lowest payment revenue? Show the month and its total revenue in USD."
+
+    sql: |
+      -- payment_month = DATE_TRUNC('month', payment_date)
+      -- total_payment_revenue_usd = SUM(amount_usd)
+      SELECT
+          DATE_TRUNC('month', payment_date) AS payment_month,
+          SUM(amount_usd) AS total_payment_revenue_usd
+      FROM public.payments
+      GROUP BY DATE_TRUNC('month', payment_date)
+      ORDER BY total_payment_revenue_usd ASC, payment_month ASC
+      LIMIT 1;
+
+    answer: |
+     | payment_month           | total_payment_revenue_usd |
+     |-------------------------|--------------------------:|
+     | 2022-01-01 00:00:00.000 | 390.00                    |

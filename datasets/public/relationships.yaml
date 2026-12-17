@@ -1,0 +1,300 @@
+# Relationships between the individual tables of the public schema.
+#
+# Direction: from_table is always the table that holds the referencing column
+# (the "child" side); to_table is the table that holds the referenced key.
+#
+# cardinality           = what the database structure GUARANTEES (declared
+#                         constraints), read from from_table to to_table.
+# observed_cardinality  = what the current DATA shows. It is not a business
+#                         rule unless it is also guaranteed by a constraint.
+# relationship_status   = declared_foreign_key (a validated FOREIGN KEY
+#                         constraint exists in PostgreSQL) or verified_logical
+#                         (no constraint; verified only from the data).
+#
+# Evidence was collected with read-only queries on 2026-12-17.
+#
+# Multi-hop paths (not separate entries; they are chains of the entries below):
+#   - payments -> subscriptions -> users   (payments have no direct user key)
+#   - sessions <- users -> subscriptions <- payments  (sessions and payments
+#     are only connected through users; joining them directly on user_id
+#     multiplies rows, so aggregate each table separately first)
+
+relationships:
+
+  - name: payments_to_subscriptions
+
+    relationship_status: declared_foreign_key
+
+    from_table: payments
+    to_table: subscriptions
+
+    join_type: INNER
+
+    join_condition:
+      - payments.subscription_id = subscriptions.subscription_id
+
+    cardinality: many_to_one
+    observed_cardinality: many_to_one
+
+    description: |
+      Each payment belongs to exactly one subscription; one subscription can
+      have many payments (from 1 up to 58 in the current data). payments is the
+      fact table (one row per payment transaction) and subscriptions describes
+      who is paying for what (plan, status, start and end dates). Use the
+      relationship to analyze payment revenue by plan or by subscription status.
+
+    analytical_guidance: |
+      - The measure is payments.amount_usd (revenue = SUM(payments.amount_usd)).
+        The descriptive attributes to group or filter by are subscriptions.plan,
+        subscriptions.status, subscriptions.start_date and subscriptions.end_date.
+      - Joining from payments to subscriptions does not multiply payment rows,
+        so SUM(payments.amount_usd) is safe after this join.
+      - Filter revenue periods with payments.payment_date, never with
+        subscriptions.start_date or end_date.
+      - To count subscriptions after this join use
+        COUNT(DISTINCT subscriptions.subscription_id); COUNT(*) counts payments.
+      - To keep subscriptions that have no payments (for example all free
+        subscriptions), start from subscriptions and use a LEFT JOIN to payments.
+        After that join, subscription-level counts must use COUNT(DISTINCT ...)
+        and any subscription-level measure must not be summed.
+
+    restrictions: |
+      - INNER JOIN is used because payments.subscription_id is NOT NULL and
+        every value matches a subscription (0 NULLs, 0 unmatched); INNER and
+        LEFT give the same result from payments.
+      - Reverse direction (subscriptions to payments) fans out: one subscription
+        row becomes up to 58 rows. 19,051 of 30,747 subscriptions have no
+        payment, including all 18,234 free subscriptions.
+      - Do not infer subscription activity from payment_date, or revenue from
+        subscription dates.
+      - The many-to-one cardinality is guaranteed by the declared foreign key
+        and by the unique primary key of subscriptions.
+    evidence:
+      source_rows: 144065
+      null_source_values: 0
+      unmatched_source_values: 0
+      destination_key_unique: true
+      destination_rows: 30747
+      max_source_rows_per_destination_key: 58
+      destination_rows_without_source: 19051
+      row_count_after_join: 144065
+
+  - name: subscriptions_to_users
+
+    relationship_status: declared_foreign_key
+
+    from_table: subscriptions
+    to_table: users
+
+    join_type: INNER
+
+    join_condition:
+      - subscriptions.user_id = users.user_id
+
+    cardinality: many_to_one
+    observed_cardinality: one_to_one
+
+    description: |
+      Each subscription belongs to exactly one user. The database allows one
+      user to have several subscriptions, but in the current data every user
+      has at most one (30,747 subscriptions for 30,747 distinct users). users
+      is the dimension that describes the person (signup_date, country,
+      device_type); subscriptions holds the plan and lifecycle.
+
+    analytical_guidance: |
+      - Use this join to analyze subscriptions by users.country or
+        users.device_type, for example COUNT(*) of subscriptions by country.
+      - Joining from subscriptions to users does not multiply subscription
+        rows, so subscription counts and the subscriptions columns are safe.
+      - users.signup_date is the date the user signed up, not the date the
+        subscription started; use subscriptions.start_date for the latter.
+      - To keep users who have no subscription (418 users), start from users
+        and LEFT JOIN subscriptions; count users with COUNT(DISTINCT user_id).
+
+    restrictions: |
+      - INNER JOIN is used because subscriptions.user_id is NOT NULL and every
+        value matches a user (0 NULLs, 0 unmatched).
+      - One subscription per user is an observation of the current data, not a
+        database constraint (user_id is not unique in subscriptions). If
+        users could hold several subscriptions, user-level counts after a
+        join from users would need COUNT(DISTINCT users.user_id).
+      - 418 users have no subscription and disappear from an INNER JOIN
+        started from subscriptions.
+    evidence:
+      source_rows: 30747
+      null_source_values: 0
+      unmatched_source_values: 0
+      destination_key_unique: true
+      destination_rows: 31165
+      max_source_rows_per_destination_key: 1
+      destination_rows_without_source: 418
+      row_count_after_join: 30747
+
+  - name: sessions_to_users
+
+    relationship_status: declared_foreign_key
+
+    from_table: sessions
+    to_table: users
+
+    join_type: INNER
+
+    join_condition:
+      - sessions.user_id = users.user_id
+
+    cardinality: many_to_one
+    observed_cardinality: many_to_one
+
+    description: |
+      Each session belongs to exactly one user; one user can have many
+      sessions (up to 1,110 in the current data, about 147 on average).
+      sessions is the fact table (one row per session) and users supplies the
+      descriptive attributes (country, device_type, signup_date).
+
+    analytical_guidance: |
+      - The measures are the row count of sessions (COUNT(*) = number of
+        sessions) and SUM or AVG of sessions.duration_minutes. Group or filter
+        by users.country or users.device_type.
+      - Joining from sessions to users does not multiply session rows, so
+        session counts and durations are safe after this join.
+      - To count distinct active users use COUNT(DISTINCT sessions.user_id).
+      - To keep users with no sessions (1,597 users), start from users and
+        LEFT JOIN sessions. After that join a user-level measure would be
+        repeated once per session, so count users with COUNT(DISTINCT
+        users.user_id) and never SUM a users column.
+      - Do not join sessions to payments (or to subscriptions) on user_id
+        without aggregating first; see the restrictions.
+
+    restrictions: |
+      - INNER JOIN is used because sessions.user_id is NOT NULL and every value
+        matches a user (0 NULLs, 0 unmatched).
+      - Fanout toward other child tables: users has many sessions and, through
+        subscriptions, many payments. Joining sessions and payments through
+        users repeats each session once per payment and each payment once per
+        session, inflating both SUM and COUNT. Aggregate sessions and payments
+        separately to one row per user and then combine them.
+      - 9,884 sessions are dated before the user's signup_date; whether that is
+        a data issue is unknown, so do not filter or correct for it silently.
+      - The many-to-one cardinality is guaranteed by the declared foreign key
+        and the unique primary key of users.
+    evidence:
+      source_rows: 4335470
+      null_source_values: 0
+      unmatched_source_values: 0
+      destination_key_unique: true
+      destination_rows: 31165
+      max_source_rows_per_destination_key: 1110
+      destination_rows_without_source: 1597
+      row_count_after_join: 4335470
+
+  - name: trials_to_users
+
+    relationship_status: declared_foreign_key
+
+    from_table: trials
+    to_table: users
+
+    join_type: INNER
+
+    join_condition:
+      - trials.user_id = users.user_id
+
+    cardinality: many_to_one
+    observed_cardinality: one_to_one
+
+    description: |
+      Each trial belongs to exactly one user. The database allows several
+      trials per user, but in the current data every user has at most one
+      (2,073 trials for 2,073 distinct users). trials is an event record with
+      a lifecycle (started_at, ends_at, outcome, outcome_at) and users
+      supplies the descriptive attributes (country, device_type, signup_date).
+
+    analytical_guidance: |
+      - Use this join to analyze trial starts, outcomes or conversion by
+        users.country or users.device_type. Conversion rate =
+        trials with outcome = 'converted' divided by all trials started in the
+        period, filtered with trials.started_at (not outcome_at).
+      - Joining from trials to users does not multiply trial rows, so trial
+        counts are safe after this join.
+      - Trials with a NULL outcome are still open; keep them in the
+        denominator when the question is about trials started.
+      - To keep users who never had a trial (29,092 users), start from users
+        and LEFT JOIN trials; count users with COUNT(DISTINCT users.user_id).
+
+    restrictions: |
+      - INNER JOIN is used because trials.user_id is NOT NULL and every value
+        matches a user (0 NULLs, 0 unmatched).
+      - One trial per user is an observation of the current data, not a
+        database constraint (user_id is not unique in trials).
+      - Trials exist only for August and September 2026, so period comparisons
+        with earlier months have no trial data.
+    evidence:
+      source_rows: 2073
+      null_source_values: 0
+      unmatched_source_values: 0
+      destination_key_unique: true
+      destination_rows: 31165
+      max_source_rows_per_destination_key: 1
+      destination_rows_without_source: 29092
+      row_count_after_join: 2073
+
+  - name: trials_to_subscriptions_by_user
+
+    relationship_status: verified_logical
+
+    from_table: trials
+    to_table: subscriptions
+
+    join_type: LEFT
+
+    join_condition:
+      - trials.user_id = subscriptions.user_id
+
+    cardinality: many_to_many
+    observed_cardinality: one_to_one
+
+    description: |
+      There is no direct key between trials and subscriptions and no database
+      constraint relates them. They are connected only because both
+      trials.user_id and subscriptions.user_id are foreign keys to users.user_id,
+      so the join is a user-level comparison: what plan or status a user who had
+      a trial ended up with. In the current data each user has at most one trial
+      and at most one subscription, and 1,655 of the 2,073 trial users have a
+      subscription (all 828 converted trials have a paid plan and all 827
+      canceled trials have the free plan; the 418 open trials have none yet).
+
+    analytical_guidance: |
+      - Use it only for user-level questions that compare a trial with the
+        same user's subscription (for example plan or status by trial outcome).
+        Do not assume that a subscription was created by a trial.
+      - Start from trials and LEFT JOIN subscriptions so every trial is kept,
+        including open trials with no subscription yet. Use an INNER JOIN only
+        when the question explicitly needs users with both.
+      - Trial measures (counts by outcome) come from trials; plan and status
+        come from subscriptions. Do not use subscriptions.start_date to decide
+        whether a trial converted; use trials.outcome.
+      - Because uniqueness on both sides is not guaranteed, count trials with
+        COUNT(DISTINCT trials.trial_id) and subscriptions with
+        COUNT(DISTINCT subscriptions.subscription_id) after this join.
+
+    restrictions: |
+      - Not a declared foreign key and not a direct key: verified only from the
+        data, through the shared parent users. It is a logical relationship.
+      - The one-to-one result is observed, not guaranteed. If a user could have
+        several trials or several subscriptions, this join would multiply rows
+        and the counts must be protected with COUNT(DISTINCT ...).
+      - 418 trials (open trials) have no matching subscription, and 29,092
+        subscriptions have no trial, so an INNER JOIN drops them.
+      - Evidence that the subscription follows the trial (start_date is exactly
+        14 days after started_at for all 1,655 matches) is an observation and
+        does not prove causation.
+    evidence:
+      source_rows: 2073
+      null_source_values: 0
+      unmatched_source_values: 418
+      destination_key_unique_by_constraint: false
+      destination_key_unique_in_data: true
+      destination_rows: 30747
+      max_source_rows_per_destination_key: 1
+      destination_rows_without_source: 29092
+      row_count_after_join: 2073

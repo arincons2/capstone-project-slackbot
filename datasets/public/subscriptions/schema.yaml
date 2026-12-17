@@ -10,7 +10,113 @@ source:
     password: ${DB_PASS}
   table: subscriptions
 
-description: Subscriptions table from PostgreSQL database
+
+description: |
+  Subscriptions table from PostgreSQL database.
+
+  Overview:
+  - Each record (row) represents one subscription of one user to one plan.
+    subscription_id is the primary key, so COUNT(*) equals the number of
+    subscriptions.
+  - The table stores the subscription lifecycle: when it started (start_date),
+    when it ended (end_date, only if it has ended) and its current state
+    (status). It holds one current-state row per subscription, not a history
+    of status changes.
+  - In the current data each user_id appears in exactly one row, so the number
+    of subscriptions equals the number of users with a subscription. This is
+    an observation, not a database constraint.
+
+  Columns:
+  - subscription_id (integer, identifier): unique subscription key. It is
+    referenced by payments.subscription_id.
+  - user_id (integer, foreign key): the user who owns the subscription.
+    Foreign key to users.user_id.
+  - plan (string, category): the subscription plan. Values: 'free', 'monthly'
+    and 'annual'.
+  - start_date (datetime): date and time when the subscription started.
+    Never NULL.
+  - end_date (datetime, nullable): date and time when the subscription ended.
+    It is NULL for active subscriptions and filled for 'canceled' and
+    'expired' subscriptions. The table does not say whether this date is the
+    cancellation request date or the date the access stopped.
+  - status (string, category): current state of the subscription. Values:
+    'active', 'canceled' and 'expired' (lowercase). Use exactly these values.
+
+  Relationships (verified from foreign keys in the database):
+  - users: subscriptions.user_id -> users.user_id. Join to users to analyze
+    subscriptions by country or device_type (signup_date is the user's signup,
+    not the subscription start).
+  - payments: payments.subscription_id -> subscriptions.subscription_id.
+    One subscription can have zero, one or many payments. Join payments to
+    subscriptions to calculate revenue by plan or status. Free subscriptions
+    have no payments.
+  - trials: there is NO direct key between trials and subscriptions. The only
+    link is through users: trials.user_id and subscriptions.user_id both
+    reference users.user_id. Because each user has a single subscription, the
+    user-level join (trials.user_id = subscriptions.user_id) does not
+    duplicate rows. Do not assume a subscription was created by a trial
+    unless the question asks for a user-level comparison.
+
+  Important analytical instructions:
+  - Total number of subscriptions: COUNT(*) (equivalent to
+    COUNT(DISTINCT subscription_id)).
+  - Subscriptions by status or plan: GROUP BY status (or plan) with COUNT(*).
+    Use the explicit status column to decide whether a subscription is
+    active, canceled or expired.
+  - Subscriptions started in a month (new subscriptions, monthly creation or
+    activation trend): group by the calendar month of start_date, for example
+    DATE_TRUNC('month', start_date), and use COUNT(*).
+  - Subscriptions ended in a month: group by the calendar month of end_date,
+    only for rows where end_date IS NOT NULL.
+  - Cancellations: filter status = 'canceled'. To count cancellations by
+    month use the month of end_date with status = 'canceled'. Expired
+    subscriptions (status = 'expired') are not cancellations.
+  - Subscription duration: end_date - start_date, only for rows where
+    end_date IS NOT NULL. For active subscriptions there is no recorded
+    duration; if the question asks for their age, measure it from start_date
+    to the current date and say so.
+  - To find the month with the highest or lowest number of subscriptions,
+    compare the monthly counts, not individual dates.
+  - Subscription revenue: subscriptions has no amount column. Revenue comes
+    from payments.amount_usd, joined by subscription_id, using SUM(amount_usd).
+    For revenue by plan, join payments to subscriptions and GROUP BY
+    subscriptions.plan. For revenue in a given month, filter and group by
+    payments.payment_date, not by start_date or end_date.
+  - Paying versus free: plan = 'free' subscriptions have no payments, so do
+    not expect revenue from them.
+  - Trial conversion: use the trials table (outcome = 'converted', with
+    started_at for the starting month) as described in its own schema. To
+    relate trials to subscriptions, join on user_id and compare plan or
+    status; do not use start_date to decide whether a trial converted.
+
+  Important analytical precautions:
+  - Do not confuse the number of subscriptions with the number of payments.
+    One subscription can have many payments, so after joining with payments
+    use COUNT(DISTINCT subscriptions.subscription_id) to count subscriptions
+    and COUNT(payments.payment_id) to count payments.
+  - Avoid double-counting subscriptions when joining with payments. Never
+    use COUNT(*) on the joined result to count subscriptions. Use a LEFT
+    JOIN when subscriptions without payments must be kept, and aggregate
+    payments before joining when you also need subscription counts.
+  - Do not use payment_date to measure subscription activity (starts, ends
+    or cancellations), and do not use start_date or end_date to measure
+    payment revenue. Each date answers a different question.
+  - Do not infer the status from dates. A NULL end_date coincides with
+    status 'active' in the current data, but always filter on status when the
+    question is about a status.
+  - A NULL end_date is not missing data; it means the subscription has not
+    ended. Exclude NULL end_date rows from duration and from ended-in-month
+    calculations.
+  - Do not assume that a canceled subscription was inactive throughout its
+    lifetime. It was active from start_date and may have generated payments
+    before end_date.
+  - The table has no country, email or amount columns. Country comes from
+    users.country through a join. Questions about email addresses cannot be
+    answered.
+
+grain: one row per subscription (current state), and in this data one per user.
+primary_key: subscription_id
+role: dimension, with some fact-like lifecycle fields
 
 columns:
     - name: subscription_id

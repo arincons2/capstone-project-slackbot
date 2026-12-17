@@ -24,6 +24,10 @@ description: >
   and multiply by 100.
   Do not use outcome_at to determine the month in which a trial started.
 
+grain: one row per trial, with one trial per user.
+primary_key: trial_id
+role: fact (an event with a lifecycle)
+
 columns:
     - name: trial_id
       type: integer

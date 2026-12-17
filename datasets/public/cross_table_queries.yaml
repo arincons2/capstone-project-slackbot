@@ -1,0 +1,77 @@
+# Golden queries that need a JOIN between individual datasets.
+#
+# Each entry references the relationships it uses BY NAME. The relationship
+# definitions in datasets/public/relationships.yaml are the authoritative source
+# for the join type, join condition and cardinality; they are not redefined here.
+# The ON clause inside sql_reference is the executable form of that same
+# relationship condition.
+#
+# Measures are defined in the individual dataset YAML files
+# (datasets/public/<table>/schema.yaml, section "measures"). Dimensions are
+# derived dimensions or plain columns of those files.
+
+golden_queries:
+
+  - name: june_2026_revenue_by_plan
+
+    question_examples:
+      - "Which subscription plan generated the most revenue in June 2026?"
+      - "What plan brought in the highest payment revenue in June 2026?"
+
+    required_tables:
+      - payments
+      - subscriptions
+
+    relationships:
+      - payments_to_subscriptions
+
+    measures:
+      - total_payment_revenue_usd   # payments: SUM(amount_usd)
+
+    dimensions:
+      - plan                        # subscriptions.plan (column)
+
+    analytical_guidance: |
+      - Tables: payments holds the measure and the payment date; subscriptions
+        holds the descriptive attribute (plan). Both are required.
+      - Relationship: use payments_to_subscriptions, starting from payments and
+        joining to subscriptions. The relationship is many_to_one (many
+        payments per subscription, one subscription per payment), so the join
+        does not multiply payment rows and SUM(payments.amount_usd) is safe.
+      - Measure: total_payment_revenue_usd, that is SUM(payments.amount_usd).
+        Revenue comes only from payments; subscriptions has no amount column.
+      - Dimension: group by subscriptions.plan.
+      - Filter: restrict the period with payments.payment_date, using a
+        half-open interval (>= first day of the month and < first day of the
+        next month). Some payment timestamps carry a time of day, so an
+        upper bound such as <= '2026-06-30' would drop payments made later on
+        the last day. Do not filter the period with subscriptions.start_date
+        or end_date.
+      - Which plan is "the most": order by the measure descending, break ties
+        with plan ascending, and keep one row. Drop the LIMIT to list every
+        plan.
+      - Double counting: do not use COUNT(*) after the join to count
+        subscriptions (it counts payments); use COUNT(DISTINCT
+        subscriptions.subscription_id). Do not start from subscriptions and
+        join payments to sum a subscription-level value, because that
+        direction repeats each subscription once per payment. Plans with no
+        payments in the period (for example free) do not appear in this
+        result.
+
+    sql_reference: |
+      SELECT
+          s.plan,
+          SUM(p.amount_usd) AS total_payment_revenue_usd
+      FROM public.payments p
+      JOIN public.subscriptions s
+          ON p.subscription_id = s.subscription_id
+      WHERE p.payment_date >= '2026-06-01'
+        AND p.payment_date < '2026-07-01'
+      GROUP BY s.plan
+      ORDER BY total_payment_revenue_usd DESC, s.plan ASC
+      LIMIT 1;
+
+    expected_answer: |
+      | plan    | total_payment_revenue_usd |
+      |---------|--------------------------:|
+      | monthly | 62856.00                  |
